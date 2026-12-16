@@ -1,0 +1,241 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Teams — E-Sports Manager</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="layout">
+    <div id="sidebar-mount"></div>
+
+    <main class="main-content fade-in">
+        <div class="page-header">
+            <div class="page-header-left">
+                <div class="page-tag">// TEAM MANAGEMENT</div>
+                <h2 class="page-title">TEA<span>MS</span></h2>
+                <p class="page-sub" id="team-count">Loading…</p>
+            </div>
+            <button class="btn btn-primary" onclick="openModal('add-team-modal')">＋ Add Team</button>
+        </div>
+
+        <div id="alert-area" class="alert"></div>
+
+        <div class="card">
+            <div class="card-header">
+                <span class="card-title">🛡️ All Teams</span>
+                <input type="text" id="search-box" placeholder="Search teams or captains…"
+                    style="width:220px;padding:7px 12px;font-size:13px"
+                    oninput="filterTeams()">
+            </div>
+            <div class="table-wrap">
+                <table>
+                    <thead><tr>
+                        <th>ID</th><th>Team</th><th>Captain</th><th>Players</th><th>Actions</th>
+                    </tr></thead>
+                    <tbody id="teams-body">
+                        <tr><td colspan="5"><div class="loading"><div class="spinner"></div> Loading teams…</div></td></tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </main>
+</div>
+
+<div class="modal-overlay" id="add-team-modal">
+    <div class="modal">
+        <div class="modal-header">
+            <span class="modal-title">CREATE TEAM</span>
+            <button class="modal-close" onclick="closeModal('add-team-modal')">×</button>
+        </div>
+        <div class="modal-body">
+            <div class="form-grid">
+                <div class="form-group full">
+                    <label>Team Name *</label>
+                    <input type="text" id="team-name" placeholder="e.g. Thunder Squad" maxlength="100">
+                </div>
+                <div class="form-group full">
+                    <label>Captain</label>
+                    <select id="team-captain"><option value="">— No captain —</option></select>
+                </div>
+            </div>
+            <div class="form-actions">
+                <button class="btn btn-outline" onclick="closeModal('add-team-modal')">Cancel</button>
+                <button class="btn btn-primary" onclick="addTeam()">Create Team</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="modal-overlay" id="roster-modal">
+    <div class="modal">
+        <div class="modal-header">
+            <span class="modal-title" id="roster-title">TEAM ROSTER</span>
+            <button class="modal-close" onclick="closeModal('roster-modal')">×</button>
+        </div>
+        <div class="modal-body">
+            <div class="table-wrap">
+                <table>
+                    <thead><tr><th>Player</th><th>Username</th><th>Role</th><th>Action</th></tr></thead>
+                    <tbody id="roster-body">
+                        <tr><td colspan="4"><div class="loading"><div class="spinner"></div> Loading roster…</div></td></tr>
+                    </tbody>
+                </table>
+            </div>
+            <div class="form-grid" style="margin-top:20px">
+                <div class="form-group">
+                    <label>Add Player</label>
+                    <select id="roster-player"><option value="">— Select player —</option></select>
+                </div>
+                <div class="form-group">
+                    <label>Role</label>
+                    <input type="text" id="roster-role" value="Member" maxlength="50">
+                </div>
+            </div>
+            <div class="form-actions">
+                <button class="btn btn-outline" onclick="closeModal('roster-modal')">Close</button>
+                <button class="btn btn-primary" onclick="addRosterMember()">Add Player</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script src="app.js"></script>
+<script>
+document.getElementById('sidebar-mount').innerHTML = renderSidebar('Teams');
+
+let allTeams = [];
+let allPlayers = [];
+let activeTeamId = null;
+
+function escapeHTML(value) {
+    return String(value ?? '').replace(/[&<>"']/g, char => ({
+        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+    })[char]);
+}
+
+async function loadTeams() {
+    try {
+        [allTeams, allPlayers] = await Promise.all([apiGet('/teams'), apiGet('/players')]);
+        document.getElementById('team-count').textContent = `${allTeams.length} registered teams`;
+        const captainSelect = document.getElementById('team-captain');
+        captainSelect.innerHTML = '<option value="">— No captain —</option>' + allPlayers.map(player =>
+            `<option value="${Number(player.player_id)}">${escapeHTML(player.name)} (@${escapeHTML(player.username)})</option>`
+        ).join('');
+        renderTeams(allTeams);
+    } catch (error) {
+        document.getElementById('team-count').textContent = 'Could not load teams';
+        document.getElementById('teams-body').innerHTML = emptyRow(5, '⚠️ ' + escapeHTML(error.message));
+    }
+}
+
+function renderTeams(teams) {
+    if (!teams.length) {
+        document.getElementById('teams-body').innerHTML = emptyRow(5, 'No teams found');
+        return;
+    }
+    document.getElementById('teams-body').innerHTML = teams.map(team => `
+        <tr>
+            <td class="muted">#${Number(team.team_id)}</td>
+            <td><strong>${escapeHTML(team.team_name)}</strong></td>
+            <td>${team.captain_name ? escapeHTML(team.captain_name) : '<span class="muted">—</span>'}</td>
+            <td><span class="badge badge-purple">${Number(team.member_count)} players</span></td>
+            <td>
+                <button class="btn btn-outline btn-sm" onclick="openRoster(${Number(team.team_id)})">Roster</button>
+                <button class="btn btn-danger btn-sm" onclick="deleteTeam(${Number(team.team_id)})">Delete</button>
+            </td>
+        </tr>`).join('');
+}
+
+function filterTeams() {
+    const query = document.getElementById('search-box').value.trim().toLowerCase();
+    renderTeams(allTeams.filter(team =>
+        team.team_name.toLowerCase().includes(query) ||
+        (team.captain_name || '').toLowerCase().includes(query)
+    ));
+}
+
+async function addTeam() {
+    const team_name = document.getElementById('team-name').value.trim();
+    const captain_id = document.getElementById('team-captain').value;
+    if (!team_name) return showAlert('alert-area', 'Team name is required.', 'error');
+    try {
+        await apiPost('/teams', { team_name, captain_id: captain_id || null });
+        closeModal('add-team-modal');
+        document.getElementById('team-name').value = '';
+        showAlert('alert-area', `Team "${team_name}" created successfully.`);
+        await loadTeams();
+    } catch (error) {
+        showAlert('alert-area', 'Could not create team: ' + error.message, 'error');
+    }
+}
+
+async function openRoster(teamId) {
+    activeTeamId = teamId;
+    const team = allTeams.find(item => Number(item.team_id) === teamId);
+    document.getElementById('roster-title').textContent = `${team ? team.team_name : 'TEAM'} ROSTER`;
+    document.getElementById('roster-body').innerHTML = '<tr><td colspan="4"><div class="loading"><div class="spinner"></div> Loading roster…</div></td></tr>';
+    openModal('roster-modal');
+    await loadRoster();
+}
+
+async function loadRoster() {
+    try {
+        const members = await apiGet(`/teams/${activeTeamId}/members`);
+        const memberIds = new Set(members.map(member => Number(member.player_id)));
+        const availablePlayers = allPlayers.filter(player => !memberIds.has(Number(player.player_id)));
+        document.getElementById('roster-body').innerHTML = members.length ? members.map(member => `
+            <tr>
+                <td>${escapeHTML(member.name)}</td>
+                <td class="muted">${escapeHTML(member.username)}</td>
+                <td>${escapeHTML(member.role || 'Member')}</td>
+                <td><button class="btn btn-danger btn-sm" onclick="removeRosterMember(${Number(member.player_id)})">Remove</button></td>
+            </tr>`).join('') : emptyRow(4, 'No players on this roster');
+        document.getElementById('roster-player').innerHTML = '<option value="">— Select player —</option>' + availablePlayers.map(player =>
+            `<option value="${Number(player.player_id)}">${escapeHTML(player.name)} (@${escapeHTML(player.username)})</option>`
+        ).join('');
+    } catch (error) {
+        document.getElementById('roster-body').innerHTML = emptyRow(4, '⚠️ ' + escapeHTML(error.message));
+    }
+}
+
+async function addRosterMember() {
+    const player_id = document.getElementById('roster-player').value;
+    const role = document.getElementById('roster-role').value.trim() || 'Member';
+    if (!player_id) return showAlert('alert-area', 'Select a player to add.', 'error');
+    try {
+        await apiPost(`/teams/${activeTeamId}/members`, { player_id, role });
+        await loadRoster();
+        await loadTeams();
+    } catch (error) {
+        showAlert('alert-area', 'Could not add player: ' + error.message, 'error');
+    }
+}
+
+async function removeRosterMember(playerId) {
+    try {
+        await apiDelete(`/teams/${activeTeamId}/members/${playerId}`);
+        await loadRoster();
+        await loadTeams();
+    } catch (error) {
+        showAlert('alert-area', 'Could not remove player: ' + error.message, 'error');
+    }
+}
+
+async function deleteTeam(teamId) {
+    const team = allTeams.find(item => Number(item.team_id) === teamId);
+    if (!confirm(`Delete team "${team ? team.team_name : teamId}"?`)) return;
+    try {
+        await apiDelete(`/teams/${teamId}`);
+        showAlert('alert-area', 'Team deleted.');
+        await loadTeams();
+    } catch (error) {
+        showAlert('alert-area', 'Could not delete team: ' + error.message, 'error');
+    }
+}
+
+loadTeams();
+</script>
+</body>
+</html>
