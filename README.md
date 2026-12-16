@@ -32,3 +32,4 @@ The local server serves the same static pages from `public/`. Do not re-import t
 - `server.js`, `schema.sql`, `schema_addon.sql` — original local Express/MySQL implementation
 # e-sportmanage
 # esportmanage
+# esportmanage
