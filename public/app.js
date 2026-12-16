@@ -3,7 +3,7 @@
 // ============================================================
 
 const API_BASE = window.location.hostname.endsWith("netlify.app")
-  ? "https://esportmanage.onrender.com/"
+  ? "https://esportmanage.onrender.com"
   : "";
 const API = `${API_BASE}/api`;
 
